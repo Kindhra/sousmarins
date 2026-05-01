@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>⚓ FFXIV Guild Fleet Dashboard - Ultimate</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body{
+margin:0;
+padding:20px;
+font-family:'Segoe UI',sans-serif;
+background:radial-gradient(circle at top,#0f172a,#05070d);
+color:#e7d6a5;
+}
+
+h1{
+text-align:center;
+color:#f5d38a;
+margin-bottom:10px;
+}
+
+.nav{
+display:flex;
+gap:10px;
+justify-content:center;
+margin-bottom:15px;
+}
+
+.tabBtn{
+padding:10px 14px;
+border-radius:10px;
+border:none;
+cursor:pointer;
+background:#1f2937;
+color:#e7d6a5;
+}
+
+.tabBtn.active{
+background:#caa24a;
+color:#111;
+}
+
+.card{
+background:rgba(15,23,42,0.85);
+border:1px solid rgba(202,162,74,0.25);
+border-radius:14px;
+padding:15px;
+margin-bottom:15px;
+box-shadow:0 0 25px rgba(0,0,0,0.5);
+}
+
+table{
+width:100%;
+border-collapse:collapse;
+min-width:900px;
+}
+th{
+background:#1f2937;
+color:#f5d38a;
+padding:10px;
+}
+td{
+padding:8px;
+text-align:center;
+}
+
+tr:nth-child(even){background:rgba(255,255,255,0.03);}
+
+button{
+padding:10px 12px;
+border:none;
+border-radius:10px;
+cursor:pointer;
+font-weight:bold;
+}
+
+.add{background:#caa24a;color:#111;}
+.del{background:#b91c1c;color:white;}
+
+.grid{
+display:grid;
+grid-template-columns:repeat(4,1fr);
+gap:10px;
+}
+
+.item{
+background:rgba(255,255,255,0.03);
+padding:8px;
+border-radius:10px;
+text-align:center;
+}
+
+input[type=number]{width:60px;background:#0b1220;color:white;border:1px solid #333;border-radius:6px;}
+
+.modal{
+display:none;
+position:fixed;
+top:10%;
+left:50%;
+transform:translateX(-50%);
+background:#0b1220;
+padding:20px;
+border-radius:14px;
+width:520px;
+border:1px solid #caa24a;
+z-index:10;
+}
+
+.statsGrid{
+display:grid;
+grid-template-columns:repeat(3,1fr);
+gap:10px;
+}
+
+.stat{
+background:rgba(255,255,255,0.03);
+padding:10px;
+border-radius:12px;
+}
+
+canvas{margin-top:10px;}
+
+.badge{
+background:#22c55e;
+color:#111;
+padding:3px 8px;
+border-radius:20px;
+}
+</style>
+</head>
+<body>
+
+<h1>⚓ FFXIV Guild Fleet Dashboard (Ultimate)</h1>
+
+<div class="nav">
+<button class="tabBtn active" onclick="tab('log')">📜 Log</button>
+<button class="tabBtn" onclick="tab('stats')">📊 Stats</button>
+<button class="tabBtn" onclick="tab('ranking')">🏆 Ranking</button>
+</div>
+
+<div id="log" class="tab">
+<div class="card">
+<button class="add" onclick="openModal()">➕ Nouveau voyage</button>
+</div>
+
+<div class="card">
+<table>
+<thead>
+<tr>
+<th>Date</th><th>Sub</th>
+<th>Total</th><th>Rep</th><th>Gils</th><th>Action</th>
+</tr>
+</thead>
+<tbody id="tbody"></tbody>
+</table>
+</div>
+</div>
+
+<div id="stats" class="tab" style="display:none;">
+<div class="card">
+<h3>📈 Gils par mois</h3>
+<canvas id="chart"></canvas>
+</div>
+
+<div class="statsGrid">
+<div class="stat"><h3>Essence</h3><div id="fuel"></div></div>
+<div class="stat"><h3>Réparations</h3><div id="rep"></div></div>
+<div class="stat"><h3>Voyages</h3><div id="count"></div></div>
+</div>
+</div>
+
+<div id="ranking" class="tab" style="display:none;">
+<div class="card">
+<h3>🏆 Best Run</h3>
+<div id="best"></div>
+</div>
+<div class="card">
+<h3>💀 Worst Run</h3>
+<div id="worst"></div>
+</div>
+</div>
+
+<div id="modal" class="modal">
+<h3>Ajouter voyage</h3>
+<select id="sub">
+<option>Maelle</option><option>Sciel</option><option>Lune</option><option>Monoco</option>
+</select>
+
+<div class="grid" id="items"></div>
+<br>
+<label>Réparation <input type="checkbox" id="rep"></label>
+<br><br>
+<button class="add" onclick="send()">Valider</button>
+<button onclick="closeModal()">Fermer</button>
+</div>
+
+<script>
+const SCRIPT_URL="TON_URL_APPS_SCRIPT";
+const prices=[9000,10000,13000,8000,28500,30000,34500,27000];
+const names=["Br","Ear","Nec","Ring","ExBr","ExEar","ExNec","ExRing"];
+
+let data=[];
+
+function tab(id){
+document.querySelectorAll('.tab').forEach(t=>t.style.display='none');
+document.getElementById(id).style.display='block';
+}
+
+function openModal(){document.getElementById('modal').style.display='block';renderItems();}
+function closeModal(){document.getElementById('modal').style.display='none';}
+
+function renderItems(){
+let c=document.getElementById('items');c.innerHTML="";
+names.forEach((n,i)=>{
+c.innerHTML+=`<div class='item'>
+${n}<br>
+<input type='number' id='i${i}' value='0' min='0'></div>`;
+});}
+
+function send(){
+let date=new Date().toLocaleDateString();
+let sub=document.getElementById('sub').value;
+let rep=document.getElementById('rep').checked;
+let counts=prices.map((_,i)=>+document.getElementById('i'+i).value);
+let total=counts.reduce((a,b)=>a+b,0);
+let gils=counts.reduce((s,c,i)=>s+c*prices[i],0);
+let id=Date.now();
+
+fetch(SCRIPT_URL,{method:"POST",body:JSON.stringify({id,date,sub,rep,counts,total,gils})})
+.then(()=>load());
+closeModal();
+}
+
+function load(){fetch(SCRIPT_URL).then(r=>r.json()).then(res=>{data=res;render();});}
+
+function del(id){fetch(SCRIPT_URL+"?delete="+id).then(()=>load());}
+
+function render(){
+let t=document.getElementById('tbody');t.innerHTML="";
+if(!data.length)return;
+
+data.forEach(d=>{
+t.innerHTML+=`<tr>
+<td>${d.date}</td>
+<td>${d.sub}</td>
+<td>${d.total}</td>
+<td>${d.rep?'<span class="badge">✔</span>':''}</td>
+<td>${d.gils}</td>
+<td><button class='del' onclick='del(${d.id})'>X</button></td>
+</tr>`;
+});
+stats();ranking();}
+
+function stats(){
+let m={},f=0,r=0;
+data.forEach(d=>{
+let mo=d.date.split('/')[1];
+m[mo]=(m[mo]||0)+d.gils;
+if(d.rep) r++;
+f++;
+});
+
+new Chart(document.getElementById('chart'),{
+type:'line',data:{labels:Object.keys(m),datasets:[{label:'Gils',data:Object.values(m)}]}}
+);
+
+document.getElementById('count').innerText=f;
+document.getElementById('rep').innerText=r;
+document.getElementById('fuel').innerText=f*1200+" gils (estim)";
+}
+
+function ranking(){
+let best=[...data].sort((a,b)=>b.gils-a.gils)[0];
+let worst=[...data].sort((a,b)=>a.gils-b.gils)[0];
+
+if(best) document.getElementById('best').innerText=best.sub+" - "+best.gils;
+if(worst) document.getElementById('worst').innerText=worst.sub+" - "+worst.gils;
+}
+
+load();
+</script>
+
+</body>
+</html>
